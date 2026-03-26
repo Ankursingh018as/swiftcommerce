@@ -1,53 +1,98 @@
 
-var mongoose = require('mongoose');
-var bcrypt = require('bcryptjs');
+import mongoose from 'mongoose';
+import bcryptjs from 'bcryptjs';
 
-var userSchema = mongoose.Schema({
+const userSchema = new mongoose.Schema(
+  {
+    firstName: {
+      type: String,
+      required: [true, 'First name is required'],
+      trim: true,
+    },
+    lastName: {
+      type: String,
+      required: [true, 'Last name is required'],
+      trim: true,
+    },
     email: {
-        type: String,
-        index: true
+      type: String,
+      required: [true, 'Email is required'],
+      unique: true,
+      lowercase: true,
+      match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email'],
     },
     password: {
-        type: String
+      type: String,
+      required: [true, 'Password is required'],
+      select: false,
+      minlength: [8, 'Password must be at least 8 characters'],
     },
-    fullname: {
-        type: String
+    phone: {
+      type: String,
+      trim: true,
     },
-    admin: {
-        type: String
+    address: {
+      street: String,
+      city: String,
+      state: String,
+      zipCode: String,
+      country: String,
     },
-    cart: {
-        type: Object
-    }
+    profileImage: String,
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    lastLogin: Date,
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+    updatedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
+);
+
+// Virtual for full name
+userSchema.virtual('fullName').get(function () {
+  return `${this.firstName} ${this.lastName}`;
 });
 
-var User = module.exports = mongoose.model('User', userSchema);
+// Hash password before save
+userSchema.pre('save', async function (next) {
+  if (!this.isModified('password')) return next();
+  
+  try {
+    const salt = await bcryptjs.genSalt(10);
+    this.password = await bcryptjs.hash(this.password, salt);
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
-module.exports.createUser = function (newUser, callback) {
-    bcrypt.genSalt(10, function (err, salt) {
-        bcrypt.hash(newUser.password, salt, function (err, hash) {
-            newUser.password = hash;
-            newUser.save(callback);
-        });
-    });
-}
+// Method to compare passwords
+userSchema.methods.comparePassword = async function (enteredPassword) {
+  return await bcryptjs.compare(enteredPassword, this.password);
+};
 
-module.exports.getUserByEmail = function (email, callback) {
-    var query = { email: email };
-    User.findOne(query, callback);
-}
+// Remove password from response
+userSchema.methods.toJSON = function () {
+  const obj = this.toObject();
+  delete obj.password;
+  return obj;
+};
 
-
-module.exports.getUserById = function (id, callback) {
-    User.findById(id, callback);
-}
-module.exports.comparePassword = function (givenPassword, hash, callback) {
-    bcrypt.compare(givenPassword, hash, function (err, isMatch) {
-        if (err) throw err;
-        callback(null, isMatch);
-    });
-}
-
-module.exports.getAllUsers = function (callback) {
-    User.find(callback)
-}
+export default mongoose.model('User', userSchema);

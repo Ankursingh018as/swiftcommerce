@@ -1,66 +1,102 @@
-var createError = require('http-errors');
-var path = require('path');
-var cookieParser = require('cookie-parser');
-var bodyParser = require('body-parser')
-var logger = require('morgan');
-var express = require('express');
-var mongoose = require('mongoose');
-var cors = require('cors')
-var expressValidator  = require('express-validator');//req.checkbody()
-const mongoConfig = require('./configs/mongo-config')
-var indexRouter = require('./routes/index');
-var usersRouter = require('./routes/users');
+import 'express-async-errors';
+import express from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import bodyParser from 'body-parser';
+import morgan from 'morgan';
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-mongoose.connect(mongoConfig, { useNewUrlParser: true, useCreateIndex: true, },function(error){
-  if(error) throw error
-    console.log(`connect mongodb success`);
-});
+// Load environment variables
+dotenv.config();
 
-var app = express()
-app.use(cors())
+// Import routes
+import indexRouter from './routes/index.js';
+import usersRouter from './routes/users.js';
+import productsRouter from './routes/products.js';
+import categoriesRouter from './routes/categories.js';
+import cartRouter from './routes/cart.js';
+import ordersRouter from './routes/orders.js';
+import adminRouter from './routes/admin.js';
 
-// Express validator
-app.use(expressValidator({
-  errorFormatter: function(param, msg, value) {
-    var namespace = param.split('.'),
-    root          = namespace.shift(),
-    formParam     = root;
+// Import middleware
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { requestLogger } from './middleware/logger.js';
+import { rateLimiter } from './middleware/rateLimiter.js';
 
-    while(namespace.lenght) {
-      formParam += '[' + namespace.shift() + ']';
-    }
-    return {
-      param : formParam,
-      msg   : msg,
-      value : value
-    };
-  }
+// Initialize Express app
+const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// MongoDB Connection
+const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/swiftcart';
+mongoose.connect(mongoURI, {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+})
+  .then(() => console.log('✓ MongoDB connected successfully'))
+  .catch(err => {
+    console.error('✗ MongoDB connection error:', err.message);
+    process.exit(1);
+  });
+
+// ==================== Middleware ====================
+
+// CORS Configuration
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// view engine setup
-app.set('views', path.join(__dirname, 'views'));
-app.set('view engine', 'jade');
-app.use(logger('dev'));
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: false }));
+// Body Parser
+app.use(bodyParser.json({ limit: '10mb' }));
+app.use(bodyParser.urlencoded({ limit: '10mb', extended: true }));
+
+// Cookie Parser
 app.use(cookieParser());
 
-//set static dir
+// Logging
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('combined'));
+}
+app.use(requestLogger);
+
+// Rate Limiting (applied to API routes only)
+app.use('/api/', rateLimiter);
+
+// Static files
 app.use(express.static(path.join(__dirname, 'public')));
 
-//routers
-app.use('/', indexRouter);
-app.use('/users', usersRouter);
+// ==================== Routes ====================
 
-// catch 404 and forward to error handler
-app.use(function(req, res, next) {
-  next(createError(404));
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.status(200).json({ 
+    status: 'OK', 
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime() 
+  });
 });
 
-// error handler
-app.use(function(err, req, res, next) {
-  // console.log(err);
-  res.status(err.status || 500).json(err);
-});
+// API Routes
+app.use('/api/', indexRouter);
+app.use('/api/users', usersRouter);
+app.use('/api/products', productsRouter);
+app.use('/api/categories', categoriesRouter);
+app.use('/api/cart', cartRouter);
+app.use('/api/orders', ordersRouter);
+app.use('/api/admin', adminRouter);
 
-module.exports = app;
+// ==================== Error Handling ====================
+
+// 404 Handler
+app.use(notFoundHandler);
+
+// Global Error Handler (must be last)
+app.use(errorHandler);
+
+export default app;

@@ -1,3 +1,4 @@
+require('dotenv').config();
 var User = require('../models/User');
 var Category = require('../models/Category');
 var Department = require('../models/Department');

@@ -1,127 +1,141 @@
-const express = require('express');
+import express from 'express';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { authenticate, authorize, generateToken } from '../middleware/auth.js';
+import { validate, validateUserRegister, validateUserLogin } from '../middleware/validation.js';
+import User from '../models/User.js';
+
 const router = express.Router();
-const jwt = require('jsonwebtoken')
-const config = require('../configs/jwt-config')
-const ensureAuthenticated = require('../modules/ensureAuthenticated')
-const User = require('../models/User');
-const Cart = require('../models/Cart');
-const CartClass = require('../modules/Cart')
-const Product = require('../models/Product')
-const Variant = require('../models/Variant')
-const TypedError = require('../modules/ErrorHandler')
 
+// Register
+router.post(
+  '/register',
+  validateUserRegister,
+  validate,
+  asyncHandler(async (req, res) => {
+    const { email, password, firstName, lastName } = req.body;
 
-//POST /signin
-router.post('/signin', function (req, res, next) {
-  const { fullname, email, password, verifyPassword } = req.body
-  req.checkBody('fullname', 'fullname is required').notEmpty();
-  req.checkBody('email', 'Email is required').notEmpty();
-  req.checkBody('password', 'Password is required').notEmpty();
-  req.checkBody('verifyPassword', 'verifyPassword is required').notEmpty();
-  let missingFieldErrors = req.validationErrors();
-  if (missingFieldErrors) {
-    let err = new TypedError('signin error', 400, 'missing_field', {
-      errors: missingFieldErrors,
-    })
-    return next(err)
-  }
-  req.checkBody('email', 'Email is not valid').isEmail();
-  req.checkBody('password', 'Passwords have to match').equals(req.body.verifyPassword);
-  let invalidFieldErrors = req.validationErrors()
-  if (invalidFieldErrors) {
-    let err = new TypedError('signin error', 400, 'invalid_field', {
-      errors: invalidFieldErrors,
-    })
-    return next(err)
-  }
-  var newUser = new User({
-    fullname: fullname,
-    password: password,
-    email: email
-  });
-  User.getUserByEmail(email, function (error, user) {
-    if (error) return next(err)
-    if (user) {
-      let err = new TypedError('signin error', 409, 'invalid_field', {
-        message: "user is existed"
-      })
-      return next(err)
+    // Check if user exists
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'User already exists',
+      });
     }
-    User.createUser(newUser, function (err, user) {
-      if (err) return next(err);
-      res.json({ message: 'user created' })
+
+    const user = new User({
+      email,
+      password,
+      firstName,
+      lastName,
+    });
+
+    await user.save();
+    const token = generateToken(user._id, user.role);
+
+    res.status(201).json({
+      success: true,
+      message: 'User registered successfully',
+      token,
+      user: user.toJSON(),
     });
   })
-});
+);
 
-//POST /login
-router.post('/login', function (req, res, next) {
-  const { email, password } = req.body.credential || {}
-  if (!email || !password) {
-    let err = new TypedError('login error', 400, 'missing_field', { message: "missing username or password" })
-    return next(err)
-  }
-  User.getUserByEmail(email, function (err, user) {
-    if (err) return next(err)
-    if (!user) {
-      let err = new TypedError('login error', 403, 'invalid_field', { message: "Incorrect email or password" })
-      return next(err)
+// Login
+router.post(
+  '/login',
+  validateUserLogin,
+  validate,
+  asyncHandler(async (req, res) => {
+    const { email, password } = req.body;
+
+    const user = await User.findOne({ email }).select('+password');
+
+    if (!user || !(await user.comparePassword(password))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials',
+      });
     }
-    User.comparePassword(password, user.password, function (err, isMatch) {
-      if (err) return next(err)
-      if (isMatch) {
-        let token = jwt.sign(
-          { email: email },
-          config.secret,
-          { expiresIn: '7d' }
-        )
-        res.status(201).json({
-          user_token: {
-            user_id: user.id,
-            user_name: user.fullname,
-            token: token,
-            expire_in: '7d'
-          }
-        })
-      } else {
-        let err = new TypedError('login error', 403, 'invalid_field', { message: "Incorrect email or password" })
-        return next(err)
-      }
-    })
+
+    user.lastLogin = new Date();
+    await user.save();
+
+    const token = generateToken(user._id, user.role);
+
+    res.json({
+      success: true,
+      message: 'Login successful',
+      token,
+      user: user.toJSON(),
+    });
   })
-})
+);
 
-//GET cart
-router.get('/:userId/cart', ensureAuthenticated, function (req, res, next) {
-  let userId = req.params.userId
-  Cart.getCartByUserId(userId, function (err, cart) {
-    if (err) return next(err)
-    if (cart.length < 1) {
-      let err = new TypedError('cart error', 404, 'not_found', { message: "create a cart first" })
-      return next(err)
-    }
-    return res.json({ cart: cart[0] })
+// Get current user
+router.get(
+  '/me',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const user = await User.findById(req.user.userId);
+
+    res.json({
+      success: true,
+      data: user,
+    });
   })
-})
+);
 
-//POST cart
-router.post('/:userId/cart', ensureAuthenticated, function (req, res, next) {
-  let userId = req.params.userId
-  let { productId, increase, decrease } = req.body
+// Update profile
+router.put(
+  '/me',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { firstName, lastName, phone, address } = req.body;
 
-  Cart.getCartByUserId(userId, function (err, c) {
-    if (err) return next(err)
-    let oldCart = new CartClass(c[0] || { userId })
-    // no cart save empty cart to database then return response
-    if (c.length < 1 && !productId) {
-      return Cart.createCart(oldCart.generateModel(), function (err, resultCart) {
-        if (err) return next(err)
-        return res.status(201).json({ cart: resultCart })
-      })
+    const user = await User.findByIdAndUpdate(
+      req.user.userId,
+      { firstName, lastName, phone, address },
+      { new: true, runValidators: true }
+    );
+
+    res.json({
+      success: true,
+      message: 'Profile updated successfully',
+      data: user,
+    });
+  })
+);
+
+// Change password
+router.post(
+  '/change-password',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+
+    const user = await User.findById(req.user.userId).select('+password');
+
+    if (!(await user.comparePassword(currentPassword))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Current password is incorrect',
+      });
     }
-    Product.findById(productId, function (e, product) {
-      if (e) {
-        e.status = 406;
+
+    user.password = newPassword;
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'Password changed successfully',
+    });
+  })
+);
+
+export default router;
+
         return next(e);
       }
       if (product) {

@@ -1,40 +1,73 @@
+import mongoose from 'mongoose';
 
-var mongoose    = require('mongoose');
-
-var variantSchema  = mongoose.Schema({
-    productID: {
-        type: String
+const variantSchema = new mongoose.Schema(
+  {
+    productId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product',
+      required: true,
     },
-    imagePath: {
-        type: String
+    sku: {
+      type: String,
+      unique: true,
     },
-    color: {
-        type: String
+    name: {
+      type: String,
+      required: true,
     },
-    size: {
-        type: String
-    },
-    quantity: {
-        type: Number
-    },
-    title: {
-        type: String
+    attributes: {
+      color: String,
+      size: String,
+      material: String,
     },
     price: {
-        type: Number
-    }
-});
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    stock: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    image: String,
+    images: [String],
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+    updatedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
 
-var Variant = module.exports = mongoose.model('Variant', variantSchema);
+// Check if variant is in stock
+variantSchema.methods.isInStock = function (quantity = 1) {
+  return this.stock >= quantity;
+};
 
-module.exports.getVariantByID = function(id, callback){
-    Variant.findById(id, callback);
-}
+// Decrease stock
+variantSchema.methods.decreaseStock = async function (quantity) {
+  if (!this.isInStock(quantity)) {
+    throw new Error('Insufficient stock');
+  }
+  this.stock -= quantity;
+  await this.save();
+};
 
-module.exports.getVariantProductByID = function(id, callback){
-    var query = {productID: id};
-    Variant.find(query, callback);
-}
-module.exports.getAllVariants = function(callback){
-    Variant.find(callback)
-}
+// Increase stock
+variantSchema.methods.increaseStock = async function (quantity) {
+  this.stock += quantity;
+  await this.save();
+};
+
+export default mongoose.model('Variant', variantSchema);

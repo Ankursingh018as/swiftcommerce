@@ -1,7 +1,7 @@
 /*
  ** Author: Santosh Kumar Dash
  ** Author URL: http://santoshdash.epizy.com/
- ** Github URL: https://github.com/quintuslabs/fashion-cube
+ ** Github URL: https://github.com/quintuslabs/swiftcart
  */
 
 import React, { Component } from "react";
@@ -17,7 +17,7 @@ class HomeCartView extends Component {
   }
 
   goToChechout = () => {
-    jumpTo("/fashion-cube/cart");
+    jumpTo("/cart");
   };
   render() {
     const { items, totalPrice } = this.props.cart;
@@ -35,8 +35,8 @@ class HomeCartView extends Component {
         </Modal.Header>
         <Modal.Body className="modal-body-content">
           {Auth.getUserDetails() !== undefined &&
-          Auth.getUserDetails() !== null &&
-          Auth.getToken() !== undefined ? (
+            Auth.getUserDetails() !== null &&
+            Auth.getToken() !== undefined ? (
             <div>
               {items !== undefined && items !== null ? null : (
                 <div className="empty--basket">

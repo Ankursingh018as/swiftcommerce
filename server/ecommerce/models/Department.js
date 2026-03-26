@@ -1,29 +1,57 @@
-// Object modelling for department. This model will represent in the database and
-// we will read the all the information according to this model.
-// You can think that this is a representation of the database and we are using that
-// for saving, reading, updating information from the database.
+import mongoose from 'mongoose';
 
-var mongoose = require('mongoose');
-
-var departmentSchema = mongoose.Schema({
-    departmentName: {
-        type: String,
-        index: true
+const departmentSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Department name is required'],
+      unique: true,
+      trim: true,
     },
-    categories: {
-        type: String
-    }
+    slug: {
+      type: String,
+      unique: true,
+      lowercase: true,
+    },
+    description: String,
+    image: String,
+    categories: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Category',
+      },
+    ],
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    displayOrder: {
+      type: Number,
+      default: 0,
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+    updatedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Auto generate slug from name
+departmentSchema.pre('save', function (next) {
+  if (this.isModified('name')) {
+    this.slug = this.name
+      .toLowerCase()
+      .replace(/[^\w\s-]/g, '')
+      .replace(/\s+/g, '-');
+  }
+  next();
 });
 
-var Department = module.exports = mongoose.model('Department', departmentSchema);
-
-// These are functions to get data from the database. You can even reach the information
-// without calling this functions but I just want to show you how you can add some functions
-// to your model file to get specific data.
-
-module.exports.getAllDepartments = function (query, callback) {
-    Department.find(query, callback)
-}
-module.exports.getDepartmentById = function (id, callback) {
-    Department.findById(id, callback);
-}
+export default mongoose.model('Department', departmentSchema);

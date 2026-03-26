@@ -1,10 +1,10 @@
-# Fashion Cube-Ecommerce Application
+# swiftcart-Ecommerce Application
 
 #General Info
 
 front-end: Reactjs, Redux, Axios, Sass, react-bootstrap
 
-[Live Demo](https://quintuslabs.github.io/fashion-cube)
+[Live Demo](https://quintuslabs.github.io/swiftcart)
 
 ## This project is created using:
 
