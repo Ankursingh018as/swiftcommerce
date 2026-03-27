@@ -120,57 +120,77 @@ const sampleProducts = [
 ];
 
 async function seedDatabase() {
-  const existingUsers = await User.countDocuments();
-  const existingCategories = await Category.countDocuments();
-  const existingProducts = await Product.countDocuments();
-
-  if (existingUsers === 0) {
-    await User.create({
+  const seedUsers = [
+    {
       firstName: 'Admin',
       lastName: 'User',
-      email: 'admin@swiftcart.local',
+      email: 'admin@swiftcart.com',
       password: 'Admin12345',
       role: 'admin',
-    });
-
-    await User.create({
+    },
+    {
       firstName: 'Demo',
       lastName: 'Shopper',
-      email: 'demo@swiftcart.local',
+      email: 'demo@swiftcart.com',
       password: 'Demo12345',
       role: 'user',
-    });
+    },
+  ];
+
+  for (const userData of seedUsers) {
+    const existingUser = await User.findOne({ email: userData.email });
+    if (!existingUser) {
+      await User.create(userData);
+    }
   }
 
-  let categoriesByName = new Map();
-
-  if (existingCategories === 0) {
-    const createdCategories = await Category.insertMany(sampleCategories);
-    categoriesByName = new Map(createdCategories.map((category) => [category.name, category]));
-  } else {
-    const categories = await Category.find();
-    categoriesByName = new Map(categories.map((category) => [category.name, category]));
+  for (const categoryData of sampleCategories) {
+    await Category.updateOne(
+      { name: categoryData.name },
+      {
+        $set: {
+          slug: categoryData.slug,
+          description: categoryData.description,
+          image: categoryData.image,
+          displayOrder: categoryData.displayOrder,
+          isActive: true,
+        },
+        $setOnInsert: {
+          name: categoryData.name,
+        },
+      },
+      { upsert: true }
+    );
   }
 
-  if (existingProducts === 0) {
-    const adminUser = await User.findOne({ role: 'admin' });
-    const products = sampleProducts.map((product, index) => ({
-      name: product.name,
-      slug: product.slug,
-      description: product.description,
-      price: product.price,
-      discount: product.discount || 0,
-      stock: product.stock,
-      category: categoriesByName.get(product.category)?._id,
-      tags: product.tags || [],
-      thumbnail: product.thumbnail,
-      images: product.images,
-      isFeatured: Boolean(product.isFeatured),
-      sku: `SWIFT-${String(index + 1).padStart(4, '0')}`,
-      createdBy: adminUser?._id,
-    }));
+  const categories = await Category.find();
+  const categoriesByName = new Map(categories.map((category) => [category.name, category]));
+  const adminUser = await User.findOne({ role: 'admin' });
 
-    await Product.insertMany(products);
+  for (const [index, product] of sampleProducts.entries()) {
+    await Product.updateOne(
+      { name: product.name },
+      {
+        $set: {
+          slug: product.slug,
+          description: product.description,
+          price: product.price,
+          discount: product.discount || 0,
+          stock: product.stock,
+          category: categoriesByName.get(product.category)?._id,
+          tags: product.tags || [],
+          thumbnail: product.thumbnail,
+          images: product.images,
+          isFeatured: Boolean(product.isFeatured),
+          sku: `SWIFT-${String(index + 1).padStart(4, '0')}`,
+        },
+        $setOnInsert: {
+          name: product.name,
+          createdBy: adminUser?._id,
+        },
+      },
+      { upsert: true }
+    );
   }
 }
 

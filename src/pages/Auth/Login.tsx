@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/authStore'
 function Login() {
   const navigate = useNavigate()
   const { login, isAuthenticated } = useAuthStore()
-  const [email, setEmail] = useState('admin@swiftcart.local')
+  const [email, setEmail] = useState('admin@swiftcart.com')
   const [password, setPassword] = useState('Admin12345')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -75,7 +75,7 @@ function Login() {
 
         <div className="mt-6 rounded-xl bg-gray-50 p-4 text-sm text-gray-700">
           <p className="font-semibold mb-1">Seeded admin</p>
-          <p>Email: admin@swiftcart.local</p>
+          <p>Email: admin@swiftcart.com</p>
           <p>Password: Admin12345</p>
         </div>
 
