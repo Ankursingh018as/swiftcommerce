@@ -1,14 +1,14 @@
 import express from 'express';
-import { validate, validateProduct, validateProductUpdate, validatePagination, validateMongoId } from '../middleware/validation.js';
+
+import { validate, validatePagination, validateMongoId, validateProduct, validateProductUpdate } from '../middleware/validation.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import Product from '../models/Product.js';
+import { getProductById, listProducts } from '../devStore.js';
 
 const router = express.Router();
+const useFileStore = process.env.USE_FILE_STORE === 'true';
 
-// ============ PUBLIC ROUTES ============
-
-// Get all products with pagination, filtering, and sorting
 router.get(
   '/',
   validatePagination,
@@ -16,7 +16,25 @@ router.get(
   asyncHandler(async (req, res) => {
     const { page = 1, limit = 12, sort = '-createdAt', category, search, minPrice, maxPrice, rating } = req.query;
 
-    // Build filter
+    if (useFileStore) {
+      const result = await listProducts({
+        page,
+        limit,
+        sort,
+        category,
+        search,
+        minPrice,
+        maxPrice,
+        rating,
+      });
+
+      return res.json({
+        success: true,
+        data: result.data,
+        pagination: result.pagination,
+      });
+    }
+
     const filter = { isActive: true };
 
     if (category) {
@@ -38,18 +56,14 @@ router.get(
     }
 
     const skip = (page - 1) * limit;
-
-    // Get total count for pagination
     const total = await Product.countDocuments(filter);
-
-    // Get products
     const products = await Product.find(filter)
       .populate('category')
       .sort(sort)
       .skip(skip)
       .limit(parseInt(limit));
 
-    res.json({
+    return res.json({
       success: true,
       data: products,
       pagination: {
@@ -62,12 +76,27 @@ router.get(
   })
 );
 
-// Get single product by ID
 router.get(
   '/:id',
   validateMongoId,
   validate,
   asyncHandler(async (req, res) => {
+    if (useFileStore) {
+      const product = await getProductById(req.params.id);
+
+      if (!product) {
+        return res.status(404).json({
+          success: false,
+          message: 'Product not found',
+        });
+      }
+
+      return res.json({
+        success: true,
+        data: product,
+      });
+    }
+
     const product = await Product.findById(req.params.id)
       .populate('category')
       .populate('variants')
@@ -80,39 +109,49 @@ router.get(
       });
     }
 
-    // Increment view count
     await product.incrementViewCount();
 
-    res.json({
+    return res.json({
       success: true,
       data: product,
     });
   })
 );
 
-// Get featured products
 router.get(
   '/featured/list',
   asyncHandler(async (req, res) => {
+    if (useFileStore) {
+      const result = await listProducts({ limit: 100 });
+      return res.json({
+        success: true,
+        data: result.data.filter((product) => product.isFeatured).slice(0, 8),
+      });
+    }
+
     const products = await Product.find({ isActive: true, isFeatured: true })
       .populate('category')
       .limit(8)
       .sort('-createdAt');
 
-    res.json({
+    return res.json({
       success: true,
       data: products,
     });
   })
 );
 
-// ============ AUTHENTICATED ROUTES ============
-
-// Add review to product
 router.post(
   '/:id/reviews',
   authenticate,
   asyncHandler(async (req, res) => {
+    if (useFileStore) {
+      return res.status(501).json({
+        success: false,
+        message: 'Reviews are not yet enabled in file-store mode',
+      });
+    }
+
     const { rating, comment } = req.body;
 
     if (!rating || rating < 1 || rating > 5) {
@@ -140,7 +179,7 @@ router.post(
 
     await product.addReview(review);
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Review added successfully',
       data: product,
@@ -148,9 +187,6 @@ router.post(
   })
 );
 
-// ============ ADMIN ROUTES ============
-
-// Create product
 router.post(
   '/',
   authenticate,
@@ -158,6 +194,13 @@ router.post(
   validateProduct,
   validate,
   asyncHandler(async (req, res) => {
+    if (useFileStore) {
+      return res.status(501).json({
+        success: false,
+        message: 'Product creation is not yet enabled in file-store mode',
+      });
+    }
+
     const { name, description, price, category, stock, discount, images, thumbnail, tags } = req.body;
 
     const product = new Product({
@@ -175,7 +218,7 @@ router.post(
 
     await product.save();
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Product created successfully',
       data: product,
@@ -183,7 +226,6 @@ router.post(
   })
 );
 
-// Update product
 router.put(
   '/:id',
   authenticate,
@@ -192,6 +234,13 @@ router.put(
   validateProductUpdate,
   validate,
   asyncHandler(async (req, res) => {
+    if (useFileStore) {
+      return res.status(501).json({
+        success: false,
+        message: 'Product updates are not yet enabled in file-store mode',
+      });
+    }
+
     const product = await Product.findById(req.params.id);
 
     if (!product) {
@@ -201,14 +250,13 @@ router.put(
       });
     }
 
-    // Update fields
-    Object.keys(req.body).forEach(key => {
+    Object.keys(req.body).forEach((key) => {
       product[key] = req.body[key];
     });
 
     await product.save();
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Product updated successfully',
       data: product,
@@ -216,7 +264,6 @@ router.put(
   })
 );
 
-// Delete product
 router.delete(
   '/:id',
   authenticate,
@@ -224,6 +271,13 @@ router.delete(
   validateMongoId,
   validate,
   asyncHandler(async (req, res) => {
+    if (useFileStore) {
+      return res.status(501).json({
+        success: false,
+        message: 'Product deletion is not yet enabled in file-store mode',
+      });
+    }
+
     const product = await Product.findByIdAndDelete(req.params.id);
 
     if (!product) {
@@ -233,7 +287,7 @@ router.delete(
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Product deleted successfully',
     });

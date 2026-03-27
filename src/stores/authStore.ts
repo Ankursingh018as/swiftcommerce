@@ -1,22 +1,34 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-interface User {
-  id: string
+import api from '@/lib/api'
+
+type UserRole = 'user' | 'admin'
+
+export interface AuthUser {
+  _id: string
   email: string
   firstName: string
   lastName: string
-  role: 'user' | 'admin'
+  role: UserRole
+  fullName?: string
+}
+
+interface RegisterPayload {
+  firstName: string
+  lastName: string
+  email: string
+  password: string
 }
 
 interface AuthState {
-  user: User | null
+  user: AuthUser | null
   token: string | null
   isAuthenticated: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (data: any) => Promise<void>
+  register: (data: RegisterPayload) => Promise<void>
   logout: () => void
-  setUser: (user: User) => void
+  setSession: (user: AuthUser, token: string) => void
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -26,23 +38,33 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       isAuthenticated: false,
       login: async (email, password) => {
-        // Will be integrated with API
-        console.log('Login:', email, password)
+        const response = await api.post('/users/login', { email, password })
+        const { token, user } = response.data
+        localStorage.setItem('auth_token', token)
+        set({ user, token, isAuthenticated: true })
       },
       register: async (data) => {
-        // Will be integrated with API
-        console.log('Register:', data)
+        const response = await api.post('/users/register', data)
+        const { token, user } = response.data
+        localStorage.setItem('auth_token', token)
+        set({ user, token, isAuthenticated: true })
       },
       logout: () => {
-        set({ user: null, token: null, isAuthenticated: false })
         localStorage.removeItem('auth_token')
+        set({ user: null, token: null, isAuthenticated: false })
       },
-      setUser: (user) => {
-        set({ user, isAuthenticated: true })
+      setSession: (user, token) => {
+        localStorage.setItem('auth_token', token)
+        set({ user, token, isAuthenticated: true })
       },
     }),
     {
       name: 'auth-store',
+      partialize: (state) => ({
+        user: state.user,
+        token: state.token,
+        isAuthenticated: state.isAuthenticated,
+      }),
     }
   )
 )

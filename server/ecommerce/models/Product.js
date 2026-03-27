@@ -100,7 +100,6 @@ const productSchema = new mongoose.Schema(
 // Create indexes for better query performance
 productSchema.index({ name: 'text', description: 'text' });
 productSchema.index({ category: 1 });
-productSchema.index({ slug: 1 });
 productSchema.index({ isActive: 1 });
 
 // Auto generate slug from name

@@ -1,6 +1,7 @@
-import { Link } from 'react-router-dom'
-import { ShoppingCart, Menu, X, LogOut } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { LogOut, Menu, ShoppingCart, X } from 'lucide-react'
+
 import { useAuthStore } from '@/stores/authStore'
 import { useCartStore } from '@/stores/cartStore'
 
@@ -17,7 +18,6 @@ function Header() {
             Swift<span className="text-accent">Cart</span>
           </Link>
 
-          {/* Desktop Menu */}
           <nav className="hidden md:flex gap-8">
             <Link to="/" className="text-sm font-medium hover:text-primary">
               Home
@@ -32,7 +32,6 @@ function Header() {
             )}
           </nav>
 
-          {/* Right Side */}
           <div className="hidden md:flex items-center gap-6">
             {user ? (
               <>
@@ -65,16 +64,11 @@ function Header() {
             </Link>
           </div>
 
-          {/* Mobile Menu Button */}
-          <button
-            className="md:hidden"
-            onClick={() => setIsOpen(!isOpen)}
-          >
+          <button className="md:hidden" onClick={() => setIsOpen(!isOpen)}>
             {isOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
 
-        {/* Mobile Menu */}
         {isOpen && (
           <nav className="md:hidden pb-4 border-t">
             <Link to="/" className="block py-2 text-sm hover:text-primary">
@@ -83,6 +77,11 @@ function Header() {
             <Link to="/products" className="block py-2 text-sm hover:text-primary">
               Products
             </Link>
+            {user?.role === 'admin' && (
+              <Link to="/admin" className="block py-2 text-sm hover:text-primary">
+                Admin
+              </Link>
+            )}
             <Link to="/cart" className="block py-2 text-sm hover:text-primary">
               Cart ({totalQty})
             </Link>
